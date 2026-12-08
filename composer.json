@@ -17,7 +17,11 @@
   ],
   "require": {
     "php": ">=7.4.0",
-    "ext-imap": "*"
+    "ext-mbstring": "*"
+  },
+  "suggest": {
+    "ext-imap": "Чтение почты по протоколу IMAP (storage\\Imap)",
+    "ext-iconv": "Кодировки писем, которых нет в mbstring (windows-1250, windows-1253, windows-1256, windows-1257 и другие)"
   },
   "autoload": {
     "psr-4": {

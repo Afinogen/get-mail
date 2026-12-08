@@ -2,8 +2,6 @@
 
 namespace afinogen89\getmail\message;
 
-use ForceUTF8\Encoding;
-
 /**
  * Class Message
  *
@@ -374,14 +372,8 @@ class Message
      */
     public function toUtf8($string)
     {
-        $encode = mb_detect_encoding(
-            $string, [
-                'UTF-8',
-                'Windows-1251'
-            ]
-        );
-        if ($encode && $encode !== 'UTF-8') {
-            $string = mb_convert_encoding($string, 'UTF-8', $encode);
+        if ($this->isWindows1251($string)) {
+            $string = mb_convert_encoding($string, 'UTF-8', 'Windows-1251');
         }
 
         if (!$this->detectUTF8($string)) {
@@ -393,6 +385,61 @@ class Message
         }
 
         return $string;
+    }
+
+    /**
+     * Проверка, что строка в windows-1251, а не в utf-8.
+     *
+     * Повторяет то, что возвращал mb_detect_encoding($string, ['UTF-8', 'Windows-1251']) до PHP 8.1:
+     * windows-1251, если нарушение utf-8 встретилось раньше первого ascii-символа.
+     * С PHP 8.1 mb_detect_encoding выбирает кодировку по эвристике и на корректном utf-8 может вернуть windows-1251.
+     *
+     * @param string $string
+     *
+     * @return bool
+     */
+    protected function isWindows1251($string)
+    {
+        $string = (string)$string;
+
+        //начало строки, являющееся корректным utf-8, последний символ может быть оборван
+        $isMatched = preg_match(
+            '%^(?:
+        [\x00-\x7F]
+        |[\xC2-\xDF][\x80-\xBF]
+        |\xE0[\xA0-\xBF][\x80-\xBF]
+        |[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}
+        |\xED[\x80-\x9F][\x80-\xBF]
+        |\xF0[\x90-\xBF][\x80-\xBF]{2}
+        |[\xF1-\xF3][\x80-\xBF]{3}
+        |\xF4[\x80-\x8F][\x80-\xBF]{2}
+        )*+(?:
+        [\xC2-\xDF]
+        |\xE0[\xA0-\xBF]?
+        |[\xE1-\xEC\xEE\xEF][\x80-\xBF]?
+        |\xED[\x80-\x9F]?
+        |\xF0(?:[\x90-\xBF][\x80-\xBF]?)?
+        |[\xF1-\xF3][\x80-\xBF]{0,2}
+        |\xF4(?:[\x80-\x8F][\x80-\xBF]?)?
+        )?%xs',
+            $string,
+            $result
+        );
+        if (!$isMatched) {
+            return false;
+        }
+
+        $utf8Length = strlen($result[0]);
+        if ($utf8Length === strlen($string)) {
+            return false;
+        }
+
+        $asciiPosition = strlen($string);
+        if (preg_match('%[\x00-\x7F]%s', $string, $result, PREG_OFFSET_CAPTURE)) {
+            $asciiPosition = $result[0][1];
+        }
+
+        return $utf8Length < $asciiPosition;
     }
 
     /**
