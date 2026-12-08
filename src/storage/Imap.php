@@ -61,6 +61,21 @@ class Imap implements StorageInterface
     }
 
     /**
+     * Ошибки, накопленные расширением imap с прошлого вызова; при чтении список очищается.
+     *
+     * Если их не забрать, PHP выдаст каждую как E_NOTICE при завершении скрипта.
+     *
+     * @return string[]
+     */
+    public function getErrors()
+    {
+        $errors = $this->_protocol->getErrors();
+        $this->_protocol->getAlerts();
+
+        return is_array($errors) ? $errors : [];
+    }
+
+    /**
      * Удаление сообщения
      *
      * @param int $id

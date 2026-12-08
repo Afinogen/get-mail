@@ -11,6 +11,12 @@ use afinogen89\getmail\protocol\Exception\ImapException;
  */
 class Imap
 {
+    /** Сколько раз пробовать открыть ящик */
+    public const OPEN_ATTEMPTS = 3;
+
+    /** Пауза между попытками, микросекунды */
+    public const OPEN_RETRY_PAUSE = 1000000;
+
     /** @var string */
     private $_host;
 
@@ -72,17 +78,97 @@ class Imap
     }
 
     /**
-     * Авторизация на сервере
+     * Авторизация на сервере.
+     *
+     * Сервер может случайно отклонить соединение, поэтому ящик открываем в несколько попыток.
+     * При неверном логине или пароле попытки не повторяем. Ошибки расширения imap после каждой
+     * попытки забираем: иначе PHP выдаст их как E_NOTICE при завершении скрипта.
      *
      * @param string $login
      * @param string $password
      */
     public function login(string $login, string $password): void
     {
-        $this->_stream = imap_open('{'.$this->_host.':'.$this->_port.$this->_protocol.'}'.$this->_box, $login, $password);
-        if ($this->_stream == false) {
-            throw new ImapException('Невозможно подключиться');
+        $mailbox = '{'.$this->_host.':'.$this->_port.$this->_protocol.'}'.$this->_box;
+        $errors  = [];
+
+        for ($attempt = 1; $attempt <= self::OPEN_ATTEMPTS; $attempt++) {
+            if ($attempt > 1) {
+                usleep(self::OPEN_RETRY_PAUSE);
+            }
+
+            $stream = $this->open($mailbox, $login, $password);
+            $errors = $this->takeErrors();
+            if ($stream !== false) {
+                $this->_stream = $stream;
+
+                return;
+            }
+
+            if ($this->isAuthFailure($errors)) {
+                break;
+            }
         }
+
+        throw new ImapException('Невозможно подключиться'.($errors ? ': '.implode('; ', $errors) : ''));
+    }
+
+    /**
+     * Открытие ящика без предупреждения PHP о неудаче
+     *
+     * @param string $mailbox
+     * @param string $login
+     * @param string $password
+     *
+     * @return resource|\IMAP\Connection|false
+     */
+    private function open(string $mailbox, string $login, string $password)
+    {
+        set_error_handler(
+            function () {
+                return true;
+            },
+            E_WARNING | E_NOTICE
+        );
+
+        try {
+            $stream = imap_open($mailbox, $login, $password);
+        } finally {
+            restore_error_handler();
+        }
+
+        return $stream;
+    }
+
+    /**
+     * Ошибки и оповещения, накопленные расширением imap; при чтении оба списка очищаются
+     *
+     * @return string[]
+     */
+    private function takeErrors(): array
+    {
+        $errors = imap_errors();
+        imap_alerts();
+
+        return is_array($errors) ? array_values(array_unique($errors)) : [];
+    }
+
+    /**
+     * Сервер ответил отказом на логин или пароль
+     *
+     * @param string[] $errors
+     *
+     * @return bool
+     */
+    private function isAuthFailure(array $errors): bool
+    {
+        foreach ($errors as $error) {
+            if (preg_match('/authenticat|login|password|credential/i', $error)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
