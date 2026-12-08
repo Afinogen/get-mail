@@ -192,7 +192,7 @@ class Headers
         }
 
         if (!empty($charset)) {
-            $strMime = mb_convert_encoding($strMime, 'UTF-8', $charset);
+            $strMime = Charset::toUtf8($strMime, $charset);
         }
 
         return $result ?: $strMime;
@@ -214,11 +214,13 @@ class Headers
                 } elseif ($type === 'Q') {
                     $resultStr = is_array($strings) ? implode($strings) : $strings;
                     $resultStr = quoted_printable_decode($resultStr);
+                } else {
+                    $resultStr = '';
                 }
                 $encodedStr .= $resultStr;
             }
 
-            $str .= mb_convert_encoding($encodedStr, 'UTF-8', $encode);
+            $str .= Charset::toUtf8($encodedStr, $encode);
         }
 
         return $str;
@@ -232,8 +234,8 @@ class Headers
     public static function decodeMimeStringPart(&$data)
     {
         array_shift($data);
-        $encode = strtoupper(array_shift($data));
-        $type = strtoupper(array_shift($data));
+        $encode = strtoupper((string)array_shift($data));
+        $type = strtoupper((string)array_shift($data));
         if ($type === '') {
             return [];
         }

@@ -56,11 +56,12 @@ class Content
         }
 
         if ($this->charset && strtolower($this->charset) != 'utf-8') {
-            $content = mb_convert_encoding($content, 'UTF-8', $this->charset);
+            $content = Charset::toUtf8($content, $this->charset);
         }
 
         if ($this->contentType === self::CT_TEXT_HTML && ($this->transferEncoding === 'quoted-printable' || $this->transferEncoding === '7bit')) {
-            $content = html_entity_decode($content);
+            //флаги заданы явно: в PHP 8.1 значение по умолчанию изменилось и стали раскрываться одинарные кавычки
+            $content = html_entity_decode($content, ENT_COMPAT | ENT_HTML401);
         }
 
         return $content;
